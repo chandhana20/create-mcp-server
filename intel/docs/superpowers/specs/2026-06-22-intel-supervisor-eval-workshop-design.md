@@ -44,7 +44,7 @@ MLflow trace before reading any scorer code.
 | Eval approach | **Progressive**: Part A trace-first (approved), Part B rigorous scored |
 | Scope | genie → supervisor → eval → **Streamlit chat app** (no scale/Databricks One finale) |
 | App | **Streamlit** Databricks App, chat UI pointed at the supervisor serving endpoint |
-| Deploy | **Live on a NEW FEVM** (Chandhana provisions via go/fevm, profile `fevm-intel`) — deploy the extended bundle + app and validate end-to-end. Build is workspace-agnostic and proceeds first; deploy happens once the FEVM + profile exist. |
+| Deploy | **Live on e2-demo-west** (`o=2556758628403379`, profile `e2-demo-west`, already authenticated) — deploy the extended bundle + app and validate end-to-end. |
 
 ## Architecture
 
@@ -159,7 +159,7 @@ Out of scope (deliberate): MemAlign judge alignment and production monitoring �
 - A participant can: deploy base → run 12/13/14 → ask the supervisor a **data** question (→ Genie)
   and a **policy/contract** question (→ KA) and see correct routing → open the MLflow Traces UI →
   see the `v1_baseline` vs `v2_tuned` routing/quality lift in the Evaluation UI.
-- **Live on FEVM (validated by Chandhana's run, not just authored):** bundle deploys; the
+- **Live on e2-demo-west (validated, not just authored):** bundle deploys; the
   `intel_workshop_supervisor` job runs 12→13→14 green; the KA answers a policy question from the
   docs; the supervisor routes Genie-vs-KA correctly; the eval run shows the v1→v2 lift; the
   Streamlit app is reachable and returns a routed answer end-to-end.
@@ -174,4 +174,4 @@ Out of scope (deliberate): MemAlign judge alignment and production monitoring �
   the supervisor (13) is wired to it.
 - Synthesized docs must reference the same products/suppliers/sites as the structured data so
   cross-domain questions are coherent.
-- Live validation happens on the new FEVM once provisioned (profile `fevm-intel`).
+- Live validation happens on e2-demo-west (profile `e2-demo-west`, already authenticated).
