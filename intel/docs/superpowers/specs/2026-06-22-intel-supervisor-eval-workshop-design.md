@@ -34,8 +34,9 @@ MLflow trace before reading any scorer code.
 | 2nd Genie space | **Procurement & Suppliers** — same supply-chain domain, *different data* |
 | Notebook placement | `bundles/intel_workshop/src/notebooks/` as `12_`, `13_`, `14_` |
 | Eval approach | **Progressive**: Part A trace-first (approved), Part B rigorous scored |
-| Scope | Tightly scoped to genie → supervisor → eval (no scale/Databricks One finale) |
-| Deploy | Author-only — Chandhana deploys/validates before the session |
+| Scope | genie → supervisor → eval → **Streamlit chat app** (no scale/Databricks One finale) |
+| App | **Streamlit** Databricks App, chat UI pointed at the supervisor serving endpoint |
+| Deploy | **Live on a NEW FEVM** (Chandhana provisions via go/fevm, profile `fevm-intel`) — deploy the extended bundle + app and validate end-to-end. Build is workspace-agnostic and proceeds first; deploy happens once the FEVM + profile exist. |
 
 ## Architecture
 
@@ -48,6 +49,11 @@ intel/intel-workshop/                         (cloned, base kept intact)
       13_supervisor_agent.py            NEW   → Multi-Agent Supervisor over both spaces
       14_evaluate_supervisor.py         NEW   → progressive eval (Part A + Part B)
     resources/jobs.yml         → add intel_workshop_supervisor job (12 → 13 → 14)
+    resources/app.yml          NEW   → Databricks App resource (supervisor_chat)
+  app/                          NEW   → Streamlit chat app
+    app.py                            → chat UI calling the supervisor endpoint
+    app.yaml                          → command + serving-endpoint resource binding
+    requirements.txt
   fixtures/eval/
     supply_chain_ground_truth.json    (shipped, 19 pairs — reused by 14)
     procurement_ground_truth.json     NEW   → ground truth for Space 2
@@ -93,6 +99,16 @@ intel/intel-workshop/                         (cloned, base kept intact)
 - **Two named runs** — `v1_baseline` and `v2_tuned` (after a description/instruction tweak) — so
   the Evaluation UI shows the before/after lift. This is the core teaching payoff.
 
+### App — Streamlit chat on the supervisor
+- `app/app.py`: minimal Streamlit chat UI. Calls the supervisor serving endpoint via the
+  OpenAI-compatible Responses API (`client.responses.create(model=ENDPOINT_NAME, ...)`),
+  endpoint injected from the app's serving-endpoint resource (no token hardcoding).
+- `app/app.yaml`: `command: ["streamlit", "run", "app.py"]` + a `serving-endpoint` resource
+  binding the `mas-*-endpoint` (app service principal needs `CAN_QUERY` on it).
+- Deployed as a Databricks App resource (`resources/app.yml`, app name `supervisor_chat`) so it
+  ships with the bundle. Endpoint name passed via app config/env, defaulting to the discovered
+  `mas-<id8>-endpoint`.
+
 ### Job
 `resources/jobs.yml` gains `intel_workshop_supervisor`: `genie_procurement(12) → supervisor(13)
 → evaluate(14)`, serverless, `max_concurrent_runs: 1`, params threaded from bundle vars. The
@@ -117,7 +133,8 @@ Out of scope (deliberate): MemAlign judge alignment and production monitoring �
 2. `12_create_genie_procurement.py`, `13_supervisor_agent.py`, `14_evaluate_supervisor.py`.
 3. `fixtures/eval/procurement_ground_truth.json`.
 4. `intel_workshop_supervisor` job in `resources/jobs.yml`.
-5. `WORKSHOP_FLOW.md` — 2-hour runbook (deploy base → build Space 2 → supervisor → eval A/B).
+5. Streamlit chat app (`app/`) + `resources/app.yml`.
+6. `WORKSHOP_FLOW.md` — 2-hour runbook (deploy base → build Space 2 → supervisor → eval A/B → app).
 
 ## Success criteria
 
@@ -126,6 +143,10 @@ Out of scope (deliberate): MemAlign judge alignment and production monitoring �
 - A participant can: deploy base → run 12/13/14 → ask the supervisor a procurement question and
   an operations question and see correct routing → open the MLflow Traces UI → see the
   `v1_baseline` vs `v2_tuned` lift in the Evaluation UI.
+- **Live on FEVM (validated by Chandhana's run, not just authored):** bundle deploys; the
+  `intel_workshop_supervisor` job runs 12→13→14 green; Space 2 answers a procurement question;
+  the supervisor routes correctly; the eval run shows the v1→v2 lift; the Streamlit app is
+  reachable and returns a routed answer end-to-end.
 
 ## Risks / open items
 
