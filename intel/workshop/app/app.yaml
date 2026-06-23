@@ -1,0 +1,4 @@
+command: ["streamlit", "run", "app.py"]
+env:
+  - name: SUPERVISOR_ENDPOINT
+    value: "REPLACE_WITH_YOUR_MAS_ENDPOINT_NAME"

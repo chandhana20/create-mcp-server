@@ -1,0 +1,121 @@
+bundle:
+  name: genie_supervisor_workshop
+
+variables:
+  catalog:
+    description: UC catalog with the corp planning data.
+    default: main
+  schema:
+    description: UC schema with the corp planning data.
+    default: intel_corp_planning_chp
+  warehouse_id:
+    description: Serverless SQL warehouse ID used by Genie + metric views.
+  supply_space_name:
+    default: Corp Planning - Supply
+  demand_space_name:
+    default: Corp Planning - Demand
+  supervisor_name:
+    default: corp_planning_supervisor
+  supervisor_endpoint_name:
+    description: Mosaic AI serving endpoint backing the supervisor (mas-*-endpoint). If empty, the notebook auto-discovers.
+    default: ""
+  business_users_group:
+    default: corp-planning-users
+
+# Sync the whole repo (notebooks + benchmark/) so 04 can read the JSON.
+sync:
+  include:
+    - notebooks/**
+    - benchmark/**
+
+resources:
+  jobs:
+    genie_workshop_e2e:
+      name: genie_workshop_e2e
+      max_concurrent_runs: 1
+
+      tasks:
+        - task_key: setup
+          notebook_task:
+            notebook_path: ./notebooks/00_setup_and_inventory.py
+            base_parameters:
+              catalog: ${var.catalog}
+              schema: ${var.schema}
+              warehouse_id: ${var.warehouse_id}
+
+        - task_key: metric_views
+          depends_on: [{ task_key: setup }]
+          notebook_task:
+            notebook_path: ./notebooks/01_business_semantics_metric_views.py
+            base_parameters:
+              catalog: ${var.catalog}
+              schema: ${var.schema}
+
+        - task_key: genie_supply
+          depends_on: [{ task_key: metric_views }]
+          notebook_task:
+            notebook_path: ./notebooks/02_create_genie_supply.py
+            base_parameters:
+              catalog: ${var.catalog}
+              schema: ${var.schema}
+              warehouse_id: ${var.warehouse_id}
+              space_name: ${var.supply_space_name}
+
+        - task_key: genie_demand
+          depends_on: [{ task_key: metric_views }]
+          notebook_task:
+            notebook_path: ./notebooks/03_create_genie_demand.py
+            base_parameters:
+              catalog: ${var.catalog}
+              schema: ${var.schema}
+              warehouse_id: ${var.warehouse_id}
+              space_name: ${var.demand_space_name}
+
+        - task_key: benchmark_v1
+          depends_on:
+            - { task_key: genie_supply }
+            - { task_key: genie_demand }
+          notebook_task:
+            notebook_path: ./notebooks/04_benchmark_harness.py
+            base_parameters:
+              catalog: ${var.catalog}
+              schema: ${var.schema}
+              warehouse_id: ${var.warehouse_id}
+              iteration_label: v1_baseline
+
+        - task_key: iterate
+          depends_on: [{ task_key: benchmark_v1 }]
+          notebook_task:
+            notebook_path: ./notebooks/05_iterate_genie_loop.py
+            base_parameters:
+              catalog: ${var.catalog}
+              schema: ${var.schema}
+
+        - task_key: supervisor
+          depends_on: [{ task_key: iterate }]
+          notebook_task:
+            notebook_path: ./notebooks/06_supervisor_two_genies.py
+            base_parameters:
+              supervisor_name: ${var.supervisor_name}
+              supervisor_endpoint_name: ${var.supervisor_endpoint_name}
+
+        - task_key: databricks_one
+          depends_on: [{ task_key: supervisor }]
+          notebook_task:
+            notebook_path: ./notebooks/07_databricks_one_workflow.py
+            base_parameters:
+              business_users_group: ${var.business_users_group}
+
+      queue:
+        enabled: true
+
+targets:
+  e2-demo-west:
+    default: true
+    workspace:
+      host: https://e2-demo-west.cloud.databricks.com
+      profile: e2-demo-west
+      root_path: /Workspace/Users/${workspace.current_user.userName}/genie_workshop
+    variables:
+      warehouse_id: 75fd8278393d07eb
+      supervisor_endpoint_name: mas-d4775a51-endpoint

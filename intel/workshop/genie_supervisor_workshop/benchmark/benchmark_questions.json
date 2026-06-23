@@ -1,0 +1,129 @@
+{
+  "version": "1.0",
+  "description": "15 benchmark questions for the Corp Planning Genie spaces (Supply + Demand). Anchor questions (Q1-Q3) cover the canonical corp-planning asks (yield variance, unfulfilled demand, capacity vs forecast); the rest stress different planes of the semantic layer.",
+  "questions": [
+    {
+      "id": "Q01",
+      "target": "supply",
+      "difficulty": "hard",
+      "tag": "anchor",
+      "question": "Which products are experiencing the largest yield variance from forecast? Show product family, average actual yield, average forecast yield, and the variance, ranked worst (most negative variance) to best.",
+      "expected_tables": ["fact_yield", "dim_product"],
+      "ground_truth_sql": "SELECT p.product_family, AVG(y.yield_pct) AS avg_actual_yield, AVG(y.forecast_yield_pct) AS avg_forecast_yield, AVG(y.yield_pct - y.forecast_yield_pct) AS avg_variance FROM main.intel_corp_planning_chp.fact_yield y JOIN main.intel_corp_planning_chp.dim_product p USING (product_id) GROUP BY p.product_family ORDER BY avg_variance ASC LIMIT 5"
+    },
+    {
+      "id": "Q02",
+      "target": "demand",
+      "difficulty": "hard",
+      "tag": "anchor",
+      "question": "Which customer segments and product families have the highest unfulfilled demand? Show top 5 by unfulfilled units (ordered_units - fulfilled_units).",
+      "expected_tables": ["fact_orders", "dim_customer", "dim_product"],
+      "ground_truth_sql": "SELECT c.customer_segment, p.product_family, SUM(o.ordered_units - o.fulfilled_units) AS unfulfilled_units FROM main.intel_corp_planning_chp.fact_orders o JOIN main.intel_corp_planning_chp.dim_customer c USING (customer_id) JOIN main.intel_corp_planning_chp.dim_product p USING (product_id) GROUP BY c.customer_segment, p.product_family ORDER BY unfulfilled_units DESC LIMIT 5"
+    },
+    {
+      "id": "Q03",
+      "target": "supervisor",
+      "difficulty": "hard",
+      "tag": "anchor",
+      "question": "For the next 2-4 quarters (2026Q1 through 2026Q4), what is the total demand forecast by business unit, and how does that compare to the loaded capacity by BU in those same quarters? Are any BUs at risk of being oversubscribed?",
+      "expected_tables": ["fact_demand_forecast", "fact_capacity", "dim_product", "dim_business_unit"],
+      "ground_truth_sql": "WITH d AS (SELECT p.bu_code, df.target_quarter, SUM(df.forecast_units) AS forecast_units FROM main.intel_corp_planning_chp.fact_demand_forecast df JOIN main.intel_corp_planning_chp.dim_product p USING (product_id) WHERE df.target_quarter LIKE '2026%' GROUP BY p.bu_code, df.target_quarter), c AS (SELECT bu_code, target_quarter, AVG(utilization_pct) AS avg_utilization FROM main.intel_corp_planning_chp.fact_capacity WHERE target_quarter LIKE '2026%' GROUP BY bu_code, target_quarter) SELECT d.bu_code, d.target_quarter, d.forecast_units, c.avg_utilization FROM d JOIN c USING (bu_code, target_quarter) ORDER BY d.target_quarter, d.bu_code"
+    },
+    {
+      "id": "Q04",
+      "target": "supply",
+      "difficulty": "easy",
+      "question": "How many fabs do we have, broken out by front-end versus back-end?",
+      "expected_tables": ["dim_fab"],
+      "ground_truth_sql": "SELECT fab_type, COUNT(*) AS n FROM main.intel_corp_planning_chp.dim_fab GROUP BY fab_type"
+    },
+    {
+      "id": "Q05",
+      "target": "supply",
+      "difficulty": "easy",
+      "question": "Which product families belong to the Client Computing Group (CCG) business unit?",
+      "expected_tables": ["dim_product"],
+      "ground_truth_sql": "SELECT DISTINCT product_family FROM main.intel_corp_planning_chp.dim_product WHERE bu_code = 'CCG' ORDER BY product_family"
+    },
+    {
+      "id": "Q06",
+      "target": "supply",
+      "difficulty": "medium",
+      "question": "Which fabs were oversubscribed (utilization > 95%) in any quarter of 2025? Show fab name, quarter, and utilization.",
+      "expected_tables": ["fact_capacity", "dim_fab"],
+      "ground_truth_sql": "SELECT f.fab_name, c.target_quarter, c.utilization_pct FROM main.intel_corp_planning_chp.fact_capacity c JOIN main.intel_corp_planning_chp.dim_fab f USING (fab_id) WHERE c.target_quarter LIKE '2025%' AND c.utilization_pct > 95 ORDER BY c.utilization_pct DESC"
+    },
+    {
+      "id": "Q07",
+      "target": "supply",
+      "difficulty": "medium",
+      "question": "What were the total planned wafer starts by business unit for 2026Q1?",
+      "expected_tables": ["fact_supply_plan", "dim_product", "dim_business_unit"],
+      "ground_truth_sql": "SELECT bu.bu_name, SUM(sp.planned_wafer_starts) AS planned_wafer_starts FROM main.intel_corp_planning_chp.fact_supply_plan sp JOIN main.intel_corp_planning_chp.dim_product p USING (product_id) JOIN main.intel_corp_planning_chp.dim_business_unit bu USING (bu_code) WHERE sp.target_quarter = '2026Q1' GROUP BY bu.bu_name ORDER BY planned_wafer_starts DESC"
+    },
+    {
+      "id": "Q08",
+      "target": "supply",
+      "difficulty": "hard",
+      "question": "For 2025Q3, list products where the actual bin A share was at least 5 percentage points below the forecast bin A share.",
+      "expected_tables": ["fact_yield", "dim_product"],
+      "ground_truth_sql": "SELECT p.sku, p.product_family, AVG((y.bin_a_units * 100.0) / NULLIF(y.bin_a_units + y.bin_b_units + y.bin_c_units, 0)) AS actual_bin_a_share, AVG(y.forecast_bin_a_share) AS forecast_bin_a_share FROM main.intel_corp_planning_chp.fact_yield y JOIN main.intel_corp_planning_chp.dim_product p USING (product_id) WHERE y.target_quarter = '2025Q3' GROUP BY p.sku, p.product_family HAVING AVG(y.forecast_bin_a_share) - AVG((y.bin_a_units * 100.0) / NULLIF(y.bin_a_units + y.bin_b_units + y.bin_c_units, 0)) >= 5 ORDER BY (AVG(y.forecast_bin_a_share) - AVG((y.bin_a_units * 100.0) / NULLIF(y.bin_a_units + y.bin_b_units + y.bin_c_units, 0))) DESC"
+    },
+    {
+      "id": "Q09",
+      "target": "supply",
+      "difficulty": "hard",
+      "question": "Capacity headroom: which fab had the most unused capacity on average (capacity_wafer_starts - loaded_wafer_starts) across 2025?",
+      "expected_tables": ["fact_capacity", "dim_fab"],
+      "ground_truth_sql": "SELECT f.fab_name, AVG(c.capacity_wafer_starts - c.loaded_wafer_starts) AS avg_unused_wafer_starts FROM main.intel_corp_planning_chp.fact_capacity c JOIN main.intel_corp_planning_chp.dim_fab f USING (fab_id) WHERE c.target_quarter LIKE '2025%' GROUP BY f.fab_name ORDER BY avg_unused_wafer_starts DESC"
+    },
+    {
+      "id": "Q10",
+      "target": "demand",
+      "difficulty": "easy",
+      "question": "Top 5 customers by total revenue in 2024.",
+      "expected_tables": ["fact_orders", "dim_customer"],
+      "ground_truth_sql": "SELECT c.customer_name, SUM(o.revenue_usd) AS revenue_usd FROM main.intel_corp_planning_chp.fact_orders o JOIN main.intel_corp_planning_chp.dim_customer c USING (customer_id) WHERE o.target_quarter LIKE '2024%' GROUP BY c.customer_name ORDER BY revenue_usd DESC LIMIT 5"
+    },
+    {
+      "id": "Q11",
+      "target": "demand",
+      "difficulty": "medium",
+      "question": "What is the demand fulfillment rate (fulfilled_units / ordered_units) by customer segment?",
+      "expected_tables": ["fact_orders", "dim_customer"],
+      "ground_truth_sql": "SELECT c.customer_segment, SUM(o.fulfilled_units) * 1.0 / SUM(o.ordered_units) AS fulfillment_rate FROM main.intel_corp_planning_chp.fact_orders o JOIN main.intel_corp_planning_chp.dim_customer c USING (customer_id) GROUP BY c.customer_segment ORDER BY fulfillment_rate DESC"
+    },
+    {
+      "id": "Q12",
+      "target": "demand",
+      "difficulty": "medium",
+      "question": "Average forecast confidence by forecast_quarter. Is confidence trending up or down across 2023 to 2026?",
+      "expected_tables": ["fact_demand_forecast"],
+      "ground_truth_sql": "SELECT forecast_quarter, AVG(confidence) AS avg_confidence FROM main.intel_corp_planning_chp.fact_demand_forecast GROUP BY forecast_quarter ORDER BY forecast_quarter"
+    },
+    {
+      "id": "Q13",
+      "target": "demand",
+      "difficulty": "hard",
+      "question": "Forecast vs actual orders by business unit for 2025: total forecast units vs total ordered units, with the gap.",
+      "expected_tables": ["fact_demand_forecast", "fact_orders", "dim_product", "dim_business_unit"],
+      "ground_truth_sql": "WITH f AS (SELECT p.bu_code, SUM(df.forecast_units) AS forecast_units FROM main.intel_corp_planning_chp.fact_demand_forecast df JOIN main.intel_corp_planning_chp.dim_product p USING (product_id) WHERE df.target_quarter LIKE '2025%' GROUP BY p.bu_code), o AS (SELECT p.bu_code, SUM(ord.ordered_units) AS ordered_units FROM main.intel_corp_planning_chp.fact_orders ord JOIN main.intel_corp_planning_chp.dim_product p USING (product_id) WHERE ord.target_quarter LIKE '2025%' GROUP BY p.bu_code) SELECT bu.bu_name, f.forecast_units, o.ordered_units, (f.forecast_units - o.ordered_units) AS gap FROM f JOIN o USING (bu_code) JOIN main.intel_corp_planning_chp.dim_business_unit bu USING (bu_code) ORDER BY ABS(f.forecast_units - o.ordered_units) DESC"
+    },
+    {
+      "id": "Q14",
+      "target": "supervisor",
+      "difficulty": "hard",
+      "question": "For 2025Q3, identify products with the worst yield variance and check whether any of those products also appear in the top unfulfilled-demand list for 2025Q3. Are we double-exposed on the same SKUs?",
+      "expected_tables": ["fact_yield", "fact_orders", "dim_product"],
+      "ground_truth_sql": "WITH yv AS (SELECT product_id, AVG(yield_pct - forecast_yield_pct) AS yield_variance FROM main.intel_corp_planning_chp.fact_yield WHERE target_quarter = '2025Q3' GROUP BY product_id ORDER BY yield_variance ASC LIMIT 5), uf AS (SELECT product_id, SUM(ordered_units - fulfilled_units) AS unfulfilled FROM main.intel_corp_planning_chp.fact_orders WHERE target_quarter = '2025Q3' GROUP BY product_id ORDER BY unfulfilled DESC LIMIT 5) SELECT p.sku, p.product_family, yv.yield_variance, uf.unfulfilled FROM yv JOIN uf USING (product_id) JOIN main.intel_corp_planning_chp.dim_product p USING (product_id)"
+    },
+    {
+      "id": "Q15",
+      "target": "demand",
+      "difficulty": "medium",
+      "question": "By region, what is the total forecast revenue for 2026? Rank highest to lowest.",
+      "expected_tables": ["fact_demand_forecast", "dim_customer"],
+      "ground_truth_sql": "SELECT c.region, SUM(df.forecast_revenue_usd) AS forecast_revenue_usd FROM main.intel_corp_planning_chp.fact_demand_forecast df JOIN main.intel_corp_planning_chp.dim_customer c USING (customer_id) WHERE df.target_quarter LIKE '2026%' GROUP BY c.region ORDER BY forecast_revenue_usd DESC"
+    }
+  ]
+}
